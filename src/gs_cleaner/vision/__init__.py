@@ -1,0 +1,2 @@
+"""Optional vision model adapters."""
+

@@ -1,0 +1,23 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.pyo
+
+src/*.egg-info/
+
+runs/
+*.npz
+*.blend
+*.blend1
+*.ply
+*.obj
+*.fbx
+*.png
+
+# runtime reports / generated outputs
+run_report.json
+quality_report.json
+
+.DS_Store
+Thumbs.db

@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gs-excavator-cleaner"
+version = "0.1.0"
+description = "GPU-oriented multi-view and geometry pipeline for extracting a clean excavator instance from noisy 3DGS meshes."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26",
+  "matplotlib>=3.8",
+  "pillow>=10.0",
+  "pyyaml>=6.0",
+  "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+geometry = [
+  "open3d>=0.18",
+  "opencv-python>=4.9",
+]
+gpu = [
+  "torch>=2.3",
+  "torchvision>=0.18",
+  "cupy-cuda12x>=13.0",
+]
+dev = [
+  "pytest>=8.0",
+  "ruff>=0.5",
+]
+
+[project.scripts]
+gs-cleaner = "gs_cleaner.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
