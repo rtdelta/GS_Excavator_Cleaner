@@ -1,2 +1,1 @@
-"""Optional vision model adapters."""
-
+"""2D view segmentation backends."""

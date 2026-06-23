@@ -26,6 +26,12 @@ gpu = [
   "torchvision>=0.18",
   "cupy-cuda12x>=13.0",
 ]
+vision = [
+  "torch>=2.3",
+  "torchvision>=0.18",
+  "transformers>=4.45",
+  "accelerate>=0.33",
+]
 dev = [
   "pytest>=8.0",
   "ruff>=0.5",
@@ -40,4 +46,3 @@ where = ["src"]
 [tool.ruff]
 line-length = 100
 target-version = "py310"
-

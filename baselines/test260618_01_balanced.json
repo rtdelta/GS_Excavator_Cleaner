@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "name": "test260618_01_balanced",
+  "description": "Baseline for extracting the complete excavator single mesh from test260618_01.blend with configs/balanced.yaml.",
+  "expected_best_strategy": "completeness",
+  "expect_quality_gate_accepted": true,
+  "fail_on_quality_warnings": true,
+  "required_files": [
+    "reports/run_report.json",
+    "masks/best_mask.npz",
+    "diagnostics/best_clean_instance_xy.png",
+    "diagnostics/best_clean_instance_xz.png",
+    "diagnostics/best_clean_instance_yz.png",
+    "__output_blend_from_report__"
+  ],
+  "relative_metrics": {
+    "quality_gate.selected_faces": {
+      "expected": 3477822,
+      "max_relative_delta": 0.08
+    },
+    "quality_gate.faces_per_occupied_voxel": {
+      "expected": 660.6804711246201,
+      "max_relative_delta": 0.60
+    },
+    "quality_gate.bbox_occupancy_ratio": {
+      "expected": 0.09906654622101776,
+      "max_relative_delta": 0.60
+    },
+    "quality_gate.bbox_input_volume_ratio": {
+      "expected": 0.0001248064705386985,
+      "max_relative_delta": 0.75
+    }
+  },
+  "absolute_metrics": {
+    "quality_gate.selected_ratio": {
+      "expected": 0.46165462139529573,
+      "max_absolute_delta": 0.08
+    },
+    "quality_gate.main_component_ratio": {
+      "expected": 0.9999700962268915,
+      "max_absolute_delta": 0.001
+    }
+  },
+  "minimum_metrics": {
+    "quality_gate.selected_faces": 2800000,
+    "quality_gate.main_component_ratio": 0.999,
+    "quality_gate.faces_per_occupied_voxel": 250,
+    "quality_gate.bbox_occupancy_ratio": 0.04
+  },
+  "maximum_metrics": {
+    "quality_gate.selected_faces": 4300000,
+    "quality_gate.selected_ratio": 0.60,
+    "quality_gate.bbox_input_volume_ratio": 0.001
+  }
+}

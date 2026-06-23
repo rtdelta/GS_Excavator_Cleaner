@@ -1,0 +1,1 @@
+"""Vision segmentation backend registry."""

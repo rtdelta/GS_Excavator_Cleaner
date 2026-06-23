@@ -63,6 +63,34 @@ v01 默认不会强制下载大模型权重。未安装视觉模型时，系统�
   --out runs\test260618_01_features_only
 ```
 
+## 回归验证
+
+日常验证建议优先使用一键脚本：
+
+```powershell
+.\scripts\run_sample.ps1
+```
+
+它会运行完整 pipeline，并自动和当前基线比较：
+
+```text
+baselines/test260618_01_balanced.json
+```
+
+如果已经有某次运行结果，可以单独做基线对比：
+
+```powershell
+.\.venv\Scripts\python.exe scripts\compare_runs.py `
+  --baseline baselines\test260618_01_balanced.json `
+  --run runs\test260618_01_full_quality_gate_v1
+```
+
+详细说明见：
+
+```text
+docs/baseline_validation.md
+```
+
 ## 验收结果
 
 在 `test260618_01.blend` 的 `MaAnShan_original_noisy_backup` 对象上，已完成一次端到端验收：

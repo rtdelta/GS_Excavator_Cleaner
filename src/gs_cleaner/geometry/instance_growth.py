@@ -102,12 +102,20 @@ def _build_mask_from_construction_seed(
     features: FaceFeatures,
     cfg: CleanerConfig,
     strategy: str,
+    face_prob: np.ndarray | None = None,
 ) -> np.ndarray | None:
     rules = cfg.rule_extraction
     if not rules.enabled:
         return None
 
     seed = construction_color_seed(features, cfg)
+    if face_prob is not None:
+        if strategy == "strict":
+            seed |= face_prob >= 0.70
+        elif strategy == "completeness":
+            seed |= face_prob >= 0.45
+        else:
+            seed |= face_prob >= 0.55
     seed_ids = np.nonzero(seed)[0]
     if len(seed_ids) < rules.min_seed_faces:
         return None
@@ -154,7 +162,16 @@ def _build_mask_from_construction_seed(
 
     fine_voxel = max(cfg.geometry.voxel_size * rules.fine_density_voxel_factor, 1e-4)
     density = _face_voxel_density(features.centers, fine_voxel)
-    mask = base_candidate & (seed | (density >= density_threshold))
+    if face_prob is not None:
+        if strategy == "strict":
+            semantic_keep = face_prob >= 0.45
+        elif strategy == "completeness":
+            semantic_keep = face_prob >= 0.25
+        else:
+            semantic_keep = face_prob >= 0.35
+    else:
+        semantic_keep = np.zeros(features.face_count, dtype=bool)
+    mask = base_candidate & (seed | (density >= density_threshold) | semantic_keep)
     if int(mask.sum()) < cfg.quality.min_faces:
         return None
     return mask
@@ -230,8 +247,8 @@ def build_instance_mask(
     The rule-only path intentionally uses geometry and color weak cues. If neural
     face_prob is supplied, it is used as an additional seed/candidate cue.
     """
-    if face_prob is None and cfg.rule_extraction.enabled:
-        mask = _build_mask_from_construction_seed(features, cfg, strategy)
+    if cfg.rule_extraction.enabled:
+        mask = _build_mask_from_construction_seed(features, cfg, strategy, face_prob=face_prob)
         if mask is not None:
             return mask
         if not cfg.rule_extraction.fallback_to_broad_seed:

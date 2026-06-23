@@ -40,6 +40,11 @@ def run_features_pipeline(
     if face_prob_path:
         data = np.load(face_prob_path)
         face_prob = data["face_prob"].astype(np.float32)
+        if len(face_prob) != features.face_count:
+            raise ValueError(
+                "face_prob length does not match feature face count: "
+                f"{len(face_prob)} != {features.face_count}"
+            )
 
     timer.start("geometry_strategies")
     results = run_strategies(features, cfg, face_prob=face_prob)
@@ -153,6 +158,28 @@ def print_report_summary(report: dict[str, Any]) -> None:
         "input_faces": report.get("input_faces"),
         "best_mask": report.get("best_mask"),
         "output_blend": report.get("output_blend"),
+        "device": report.get("device"),
+        "torch": report.get("torch"),
+        "transformers": report.get("transformers"),
+        "cuda_available": report.get("cuda_available"),
+        "errors": report.get("errors"),
+        "face_prob": report.get("face_prob"),
+        "face_prob_summary": report.get("face_prob_summary"),
+        "metadata": report.get("metadata"),
+        "view_manifest": report.get("view_manifest"),
+        "mask_manifest": report.get("mask_manifest"),
+        "visibility_probe": report.get("visibility_probe"),
+        "recommended_render_scope": report.get("recommended_render_scope"),
+        "confidence": report.get("confidence"),
+        "occlusion_ratio": report.get("occlusion_ratio"),
+        "bbox_source": report.get("bbox_source"),
+        "backend": report.get("backend"),
+        "failed_views": report.get("failed_views"),
+        "zero_mask_views": report.get("zero_mask_views"),
+        "overlays": report.get("overlays"),
+        "views": report.get("views"),
+        "resolution": report.get("resolution"),
+        "mask_mode": report.get("mask_mode"),
         "timing": report.get("timing"),
     }
     print(summary, file=sys.stderr)

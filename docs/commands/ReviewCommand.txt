@@ -1,0 +1,162 @@
+可以直接把下面这段作为 command 发给主线程 agent：
+
+```text
+请完整梳理本项目从开始到现在的迭代过程，并按以下 12 个角度组织成结构化文档。要求内容具体、专业、可追溯，不要只写结论，要写清楚每一轮为什么这样做、哪里错了、如何修正，以及当前项目真实完成到什么程度。
+
+1. 需求演化时间线
+   按时间顺序记录：
+   - 用户最初要求
+   - agent 当时理解的目标
+   - 实际执行方案
+   - 发现的问题
+   - 用户反馈
+   - 下一轮如何修正
+   重点说明目标为什么从“去杂点 + 部件分割 + 骨骼绑定 + 材质纹理”，逐步收敛为“第一阶段先自动提取完整、干净的挖掘机目标单体”。
+
+2. 错误与修正
+   单独整理关键失败案例，包括但不限于：
+   - 把环境点和场景点误当作挖掘机表面
+   - 部件级语义分割错误
+   - 没有正确利用挖掘机顶点色
+   - 履带部分缺失
+   - mock mask 只能验证接口，不能代表真实语义分割
+   - Blender Object ray_cast / BVHTree.FromObject 对当前 3DGS mesh 不可用，最终改用 mesh_features.npz 构建 BVHTree.FromPolygons
+   说明每个错误的原因、暴露方式、修正办法和经验教训。
+
+3. 最终目标定义
+   明确当前第一阶段目标：
+   - 输入 noisy 3DGS / PLY / Blender mesh 场景
+   - 无人工标注、无人工点选、无人工干预
+   - 输出尽量完整、尽量干净的挖掘机目标单体
+   - 暂不做部件拆分
+   - 暂不做骨骼绑定
+   - 暂不做材质纹理重绘
+   同时说明为什么必须先完成第一阶段，不能一开始就做部件级拆分。
+
+4. 算法路线演化
+   从早期方案到当前方案按层次讲清楚：
+   - 纯几何/颜色规则
+   - 施工机械暖色顶点色种子
+   - 体素连通组件
+   - 局部密度补全
+   - strict / balanced / completeness 多策略候选
+   - 质量门和完整性优先选择
+   - 多视角 face-id 渲染
+   - 2D mask 回投到 3D face_prob
+   - segment-views 视觉分割接口
+   - mock / external / hf_grounded_sam 后端
+   - 诊断、overlay、face_prob_summary、自动质检
+   说明每一步解决了什么问题，又留下了什么问题。
+
+5. 项目工程结构
+   按文件和模块梳理项目结构，例如：
+   - config
+   - Blender export / rebuild / render scripts
+   - geometry
+   - render
+   - semantic fusion
+   - vision backends
+   - CLI commands
+   - docs
+   - tests
+   - run scripts
+   说明每个模块的职责、主要输入输出、关键函数或脚本。
+
+6. 关键数据流
+   用清晰的流程图式文本说明：
+   .blend / .ply
+     -> mesh_features.npz
+     -> view_manifest.json
+     -> face_id.npy / depth.npy / rgb.png
+     -> mask.npy
+     -> semantic_mask_manifest.json
+     -> face_prob.npz
+     -> best_mask.npz
+     -> output_clean.blend
+   说明每个中间文件的含义、谁生成、谁消费。
+
+7. 核心算法原理
+   专业深入解释关键算法：
+   - face feature extraction
+   - construction color seed
+   - voxel connected components
+   - bbox estimation
+   - local density completion
+   - multi-strategy selection
+   - quality gate
+   - face-id rendering
+   - mask-to-face voting
+   - face probability fusion
+   - vision segmentation backend
+   - semantic overlay and diagnostics
+   要说明为什么这些方法比单纯规则脚本更稳。
+
+8. 命令行使用方式
+   梳理所有主要命令和脚本的用途、输入输出、关键参数，包括：
+   - gs-cleaner run
+   - gs-cleaner run-features
+   - gs-cleaner semantic-mock
+   - gs-cleaner make-view-manifest
+   - gs-cleaner mock-masks
+   - gs-cleaner fuse-masks
+   - gs-cleaner segment-views
+   - gs-cleaner vision-check
+   - scripts/run_sample.ps1
+   - scripts/run_semantic_mock.ps1
+   - scripts/run_blender_raycast_mock.ps1
+   - scripts/run_blender_segment_views.ps1
+   - scripts/setup_core_env.ps1
+   - scripts/setup_vision_env.ps1
+   每个命令请说明适用场景和常用参数。
+
+9. 验证结果
+   记录已经实际跑过的结果，并区分“已真实验证”和“代码已接入但尚未真实验证”：
+   - v01 rule-color-voxel 真实样本结果
+   - semantic-mock smoke test
+   - Blender raycast smoke test
+   - segment-views mock smoke test
+   - vision diagnostics smoke test
+   - 单元测试通过数量
+   - input_faces、selected_faces、quality_gate、face_prob_summary 等关键指标
+   特别说明 hf_grounded_sam 真实模型后端已经接入代码，但尚未完成 .venv_vision 部署和真实样本推理验证。
+
+10. 当前剩余差距
+   明确列出离最终目标还差什么：
+   - .venv_vision 尚未完成部署
+   - hf_grounded_sam 尚未真实跑当前挖掘机样本
+   - 多视角真实 mask 尚未验证
+   - GPU batch 推理和显存策略尚未压测
+   - 自动失败重跑机制还只是初版
+   - 通用物体识别还没有完全参数化
+   - 部件级分割和骨骼绑定不属于当前第一阶段
+   说明这些差距的优先级。
+
+11. 如果重新做一次，如何一次性做对
+   总结方法论：
+   - 先定义第一阶段目标
+   - 先保完整，再去噪
+   - 不急于部件分割
+   - 不直接在 3D 点云里硬猜语义
+   - 用多视角 2D 视觉模型看懂目标
+   - 用 face-id 回投保证 3D 精确性
+   - 用几何连通和体素规则做稳定后处理
+   - 用诊断图和质量报告闭环
+   - 用 strict / balanced / completeness 多策略自动选择
+   - 保留可回退、可缓存、可复跑的工程结构
+
+12. 可扩展性
+   说明这个项目是否只能识别挖掘机：
+   - 哪些部分是通用的
+   - 哪些部分是挖掘机/工程机械特化的
+   - 如果换成装载机、推土机、吊车、车辆、家具等目标，需要改哪些 prompt、规则、质检参数
+   - 如何把项目抽象成通用的“目标单体提取 pipeline”
+   - 当前不适合直接声称能识别任意物体的原因
+
+最终输出要求：
+- 可以拆成多个 md 文档，不要全部塞进一个文件。
+- 文档要分层清晰，有目录和小节。
+- 既要记录时间线，也要总结算法和工程架构。
+- 需要明确哪些功能已经实际跑通过，哪些只是接口或规划。
+- 语言使用中文，技术名词可保留英文。
+- 不要夸大项目完成度。
+```

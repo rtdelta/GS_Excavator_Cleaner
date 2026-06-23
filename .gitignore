@@ -1,10 +1,17 @@
 .venv/
+.venv_vision/
 __pycache__/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
 *.pyc
 *.pyo
 
 src/*.egg-info/
+*.egg-info/
+build/
+dist/
 
 runs/
 *.npz
@@ -13,7 +20,34 @@ runs/
 *.ply
 *.obj
 *.fbx
+*.stl
+*.glb
+*.gltf
+*.usd
+*.usdz
+*.abc
+*.dae
 *.png
+*.npy
+*.jpg
+*.jpeg
+*.webp
+*.tif
+*.tiff
+*.exr
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.pth
+*.pt
+*.bin
+*.ckpt
+*.onnx
+*.engine
+*.gguf
+*.safetensors
+.cache/
 
 # runtime reports / generated outputs
 run_report.json
