@@ -381,6 +381,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         report = {
             "mask_manifest": result.mask_manifest_path,
+            "semantic_diagnostics": result.semantic_diagnostics_path,
             "views": result.views,
             "failed_views": result.failed_views,
             "zero_mask_views": result.zero_mask_views,
@@ -406,6 +407,7 @@ def main(argv: list[str] | None = None) -> int:
                 face_prob_path=face_prob_path,
             )
             clean_report["mask_manifest"] = result.mask_manifest_path
+            clean_report["semantic_diagnostics"] = result.semantic_diagnostics_path
             clean_report["face_prob"] = str(face_prob_path)
             clean_report["face_prob_summary"] = fused.summary_path
             clean_report["face_prob_stats"] = fused.summary

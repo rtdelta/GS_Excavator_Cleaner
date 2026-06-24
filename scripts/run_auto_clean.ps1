@@ -1,6 +1,8 @@
 param(
     [string]$InputBlend = "D:\2510wyb\Blender\BlenderProjects\test260618_01\test260618_01.blend",
+    [string]$InputPly = "",
     [string]$ObjectName = "MaAnShan_original_noisy_backup",
+    [string]$NormalizedObjectName = "ImportedPLY",
     [string]$Config = "configs\balanced.yaml",
     [string]$OutDir = "",
     [string]$BlenderPath = "",
@@ -34,6 +36,7 @@ param(
     [string]$FallbackRetryBoxThresholds = "0.18,0.10",
     [string]$FallbackRetryTextThresholds = "0.14,0.08",
     [switch]$ForcePrimaryReject,
+    [switch]$SkipAcceptanceReport,
     [switch]$SkipRebuild
 )
 
@@ -87,6 +90,18 @@ function Resolve-Cleaner {
     throw "Missing .venv gs-cleaner executable. Run scripts\setup_core_env.ps1 first."
 }
 
+function Resolve-Python {
+    $visionPython = Join-Path $ProjectRoot ".venv_vision\Scripts\python.exe"
+    $corePython = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+    if (Test-Path -LiteralPath $visionPython) {
+        return $visionPython
+    }
+    if (Test-Path -LiteralPath $corePython) {
+        return $corePython
+    }
+    throw "Missing Python executable. Run scripts\setup_core_env.ps1 or scripts\setup_vision_env.ps1 first."
+}
+
 function Read-JsonIfExists {
     param([string]$Path)
 
@@ -106,6 +121,7 @@ function Write-AutoReport {
         [string]$CoarseMaskPath,
         [object[]]$Attempts,
         [object]$SelectedAttempt,
+        [object]$InputSummary,
         [string]$StartedAt,
         [string]$FinishedAt
     )
@@ -125,6 +141,18 @@ function Write-AutoReport {
         finished_at = $FinishedAt
         input_blend = $InputBlend
         object_name = $ObjectName
+        input = if ($InputSummary) {
+            $InputSummary
+        } else {
+            [ordered]@{
+                source_type = "blend"
+                source_path = $InputBlend
+                normalized_blend = $InputBlend
+                object_name = $ObjectName
+                pipeline_kind = "mesh"
+                supported = $true
+            }
+        }
         config = $Config
         backend = $Backend
         render_scope = $RenderScope
@@ -154,6 +182,7 @@ function Write-AutoReport {
             final = [ordered]@{
                 dir = $OutDir
                 report = Join-Path $OutDir "reports\run_report.json"
+                output_summary = if ($FinalReport) { $FinalReport.output_summary } else { $null }
                 render_scope = if ($FinalReport) { $FinalReport.render_scope } else { $null }
                 recommended_render_scope = if ($FinalReport) { $FinalReport.recommended_render_scope } else { $null }
                 render_scope_confidence = if ($FinalReport) { $FinalReport.render_scope_confidence } else { $null }
@@ -188,6 +217,111 @@ function Show-QualityGate {
     Write-Host "  selected_faces: $($q.selected_faces)"
     Write-Host "  selected_ratio: $([math]::Round([double]$q.selected_ratio, 6))"
     Write-Host "  main_component_ratio: $([math]::Round([double]$q.main_component_ratio, 6))"
+}
+
+function Invoke-AcceptanceReport {
+    param([string]$RunDir)
+
+    if ($SkipAcceptanceReport) {
+        return $null
+    }
+    $acceptanceScript = Join-Path $ProjectRoot "scripts\build_acceptance_report.py"
+    if (-not (Test-Path -LiteralPath $acceptanceScript)) {
+        Write-Warning "Acceptance report script not found: $acceptanceScript"
+        return $null
+    }
+    try {
+        $python = Resolve-Python
+        Write-Host ""
+        Write-Host "Building acceptance report..."
+        & $python $acceptanceScript --run-dir $RunDir | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "Acceptance report failed with exit code $LASTEXITCODE"
+        }
+    } catch {
+        Write-Warning "Acceptance report failed: $($_.Exception.Message)"
+    }
+    $path = Join-Path $RunDir "reports\acceptance_summary.json"
+    if (Test-Path -LiteralPath $path) {
+        return $path
+    }
+    return $null
+}
+
+function Invoke-PlyNormalization {
+    param(
+        [string]$PlyPath,
+        [string]$TargetObjectName,
+        [string]$InputDir,
+        [string]$BlenderExecutable
+    )
+
+    $importScript = Join-Path $ProjectRoot "scripts\blender_import_ply.py"
+    if (-not (Test-Path -LiteralPath $importScript)) {
+        throw "PLY import script not found: $importScript"
+    }
+    if (-not (Test-Path -LiteralPath $PlyPath)) {
+        throw "Input PLY file not found: $PlyPath"
+    }
+    New-Item -ItemType Directory -Force -Path $InputDir | Out-Null
+    $normalizedBlend = Join-Path $InputDir "normalized_input.blend"
+    $inputSummary = Join-Path $InputDir "input_summary.json"
+
+    Write-Host "Normalizing PLY input..."
+    & $BlenderExecutable --background --python $importScript -- `
+        --input $PlyPath `
+        --out $normalizedBlend `
+        --object $TargetObjectName `
+        --summary $inputSummary `
+        --clear-scene 2>&1 | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $inputSummary)) {
+        throw "PLY normalization failed."
+    }
+
+    $summary = Read-JsonIfExists -Path $inputSummary
+    if (-not $summary) {
+        throw "PLY normalization summary was not generated: $inputSummary"
+    }
+    if ($summary.pipeline_kind -ne "mesh") {
+        throw "Unsupported PLY pipeline_kind '$($summary.pipeline_kind)': $($summary.unsupported_reason)"
+    }
+    if (-not (Test-Path -LiteralPath $normalizedBlend)) {
+        throw "Normalized blend was not generated: $normalizedBlend"
+    }
+
+    return $summary
+}
+
+function Invoke-OutputInspection {
+    param(
+        [object]$Report,
+        [string]$RunDir,
+        [string]$BlenderExecutable
+    )
+
+    if (-not $Report -or -not $Report.output_blend) {
+        return $null
+    }
+    if (-not (Test-Path -LiteralPath $Report.output_blend)) {
+        throw "Output blend was requested but does not exist: $($Report.output_blend)"
+    }
+    $inspectScript = Join-Path $ProjectRoot "scripts\blender_inspect_output.py"
+    if (-not (Test-Path -LiteralPath $inspectScript)) {
+        throw "Output inspection script not found: $inspectScript"
+    }
+
+    $summaryPath = Join-Path $RunDir "reports\output_summary.json"
+    $expectedMask = if ($Report.best_mask) { $Report.best_mask } else { Join-Path $RunDir "masks\best_mask.npz" }
+    Write-Host ""
+    Write-Host "Inspecting rebuilt output blend..."
+    & $BlenderExecutable --background $Report.output_blend --python $inspectScript -- `
+        --expected-mask $expectedMask `
+        --out $summaryPath 2>&1 | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $summaryPath)) {
+        throw "Output blend inspection failed."
+    }
+
+    return Read-JsonIfExists -Path $summaryPath
 }
 
 function Test-FinalAccepted {
@@ -226,6 +360,7 @@ function New-AttemptSummary {
         [double]$AttemptTextThreshold,
         [string]$AttemptRetryBoxThresholds,
         [string]$AttemptRetryTextThresholds,
+        [string]$AttemptSamModel,
         [object]$Report,
         [string]$ReportSnapshot,
         [string]$ErrorMessage
@@ -249,6 +384,7 @@ function New-AttemptSummary {
         text_threshold = $AttemptTextThreshold
         retry_box_thresholds = $AttemptRetryBoxThresholds
         retry_text_thresholds = $AttemptRetryTextThresholds
+        sam_model = $AttemptSamModel
         selected_faces = if ($Report -and $Report.quality_gate) { $Report.quality_gate.selected_faces } else { $null }
         selected_ratio = if ($Report -and $Report.quality_gate) { $Report.quality_gate.selected_ratio } else { $null }
         main_component_ratio = if ($Report -and $Report.quality_gate) { $Report.quality_gate.main_component_ratio } else { $null }
@@ -282,7 +418,8 @@ function Invoke-FinalAttempt {
         [double]$AttemptBoxThreshold,
         [double]$AttemptTextThreshold,
         [string]$AttemptRetryBoxThresholds,
-        [string]$AttemptRetryTextThresholds
+        [string]$AttemptRetryTextThresholds,
+        [string]$AttemptSamModel = $SamModel
     )
 
     Write-Host ""
@@ -290,6 +427,7 @@ function Invoke-FinalAttempt {
     Write-Host "  render_scope: $AttemptRenderScope"
     Write-Host "  views/resolution: $AttemptViews / $AttemptResolution"
     Write-Host "  box/text thresholds: $AttemptBoxThreshold / $AttemptTextThreshold"
+    Write-Host "  sam_model: $AttemptSamModel"
 
     if (Test-Path -LiteralPath $FinalReportPath) {
         Remove-Item -LiteralPath $FinalReportPath -Force
@@ -315,7 +453,7 @@ function Invoke-FinalAttempt {
         Resolution = $AttemptResolution
         Device = $Device
         DetectorModel = $DetectorModel
-        SamModel = $SamModel
+        SamModel = $AttemptSamModel
         BoxThreshold = $AttemptBoxThreshold
         TextThreshold = $AttemptTextThreshold
         RetryBoxThresholds = $AttemptRetryBoxThresholds
@@ -356,6 +494,7 @@ function Invoke-FinalAttempt {
         -AttemptTextThreshold $AttemptTextThreshold `
         -AttemptRetryBoxThresholds $AttemptRetryBoxThresholds `
         -AttemptRetryTextThresholds $AttemptRetryTextThresholds `
+        -AttemptSamModel $AttemptSamModel `
         -Report $report `
         -ReportSnapshot $snapshot `
         -ErrorMessage $errorMessage
@@ -364,9 +503,6 @@ function Invoke-FinalAttempt {
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $ProjectRoot
 
-if (-not (Test-Path -LiteralPath $InputBlend)) {
-    throw "Input blend file not found: $InputBlend"
-}
 if (-not (Test-Path -LiteralPath $Config)) {
     throw "Config file not found: $Config"
 }
@@ -378,6 +514,30 @@ if (-not $OutDir) {
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 $ResolvedBlender = Resolve-BlenderPath -ExplicitPath $BlenderPath
+$InputSummary = $null
+if ($InputPly) {
+    $InputDir = Join-Path $OutDir "input"
+    $InputSummary = Invoke-PlyNormalization `
+        -PlyPath $InputPly `
+        -TargetObjectName $NormalizedObjectName `
+        -InputDir $InputDir `
+        -BlenderExecutable $ResolvedBlender
+    $InputBlend = $InputSummary.normalized_blend
+    $ObjectName = $InputSummary.object_name
+} else {
+    if (-not (Test-Path -LiteralPath $InputBlend)) {
+        throw "Input blend file not found: $InputBlend"
+    }
+    $InputSummary = [ordered]@{
+        source_type = "blend"
+        source_path = $InputBlend
+        normalized_blend = $InputBlend
+        object_name = $ObjectName
+        pipeline_kind = "mesh"
+        supported = $true
+    }
+}
+
 $CoreCleaner = Join-Path $ProjectRoot ".venv\Scripts\gs-cleaner.exe"
 if (-not (Test-Path -LiteralPath $CoreCleaner)) {
     throw "Missing .venv gs-cleaner executable. Run scripts\setup_core_env.ps1 first."
@@ -488,7 +648,45 @@ if (-not [bool]$selectedAttempt.accepted -and -not $DisableFallback) {
     }
 }
 
+if (-not [bool]$selectedAttempt.accepted -and -not $DisableFallback) {
+    $normalizedBackend = $Backend.ToLower().Replace("-", "_")
+    $normalizedSam = $SamModel.ToLower().Replace("-", "_")
+    if (
+        $normalizedBackend -in @("hf_grounded_sam", "grounded_sam", "grounding_sam") -and
+        $normalizedSam -notin @("none", "box", "box_mask", "disabled")
+    ) {
+        $boxMaskViews = $FallbackViews
+        if ($boxMaskViews -le 0) {
+            $boxMaskViews = [Math]::Max($Views, [Math]::Min($Views * 2, $Views + 4))
+        }
+        $boxMaskResolution = $FallbackResolution
+        if ($boxMaskResolution -le 0) {
+            $boxMaskResolution = $Resolution
+        }
+        $fallbackBoxMask = Invoke-FinalAttempt `
+            -Name "attempt_04_box_mask" `
+            -AttemptRenderScope "candidate_only" `
+            -AttemptViews $boxMaskViews `
+            -AttemptResolution $boxMaskResolution `
+            -AttemptBoxThreshold $FallbackBoxThreshold `
+            -AttemptTextThreshold $FallbackTextThreshold `
+            -AttemptRetryBoxThresholds $FallbackRetryBoxThresholds `
+            -AttemptRetryTextThresholds $FallbackRetryTextThresholds `
+            -AttemptSamModel "none"
+        $Attempts += $fallbackBoxMask
+        if ([bool]$fallbackBoxMask.accepted) {
+            $selectedAttempt = $fallbackBoxMask
+        }
+    }
+}
+
 $FinalReport = Read-JsonIfExists -Path $FinalReportPath
+$OutputSummary = Invoke-OutputInspection -Report $FinalReport -RunDir $OutDir -BlenderExecutable $ResolvedBlender
+if ($OutputSummary -and $FinalReport) {
+    $OutputSummaryPath = Join-Path $OutDir "reports\output_summary.json"
+    $FinalReport | Add-Member -NotePropertyName "output_summary" -NotePropertyValue $OutputSummaryPath -Force
+    $FinalReport | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $FinalReportPath -Encoding UTF8
+}
 $FinishedAt = (Get-Date).ToString("o")
 Write-AutoReport `
     -Path $AutoReportPath `
@@ -499,8 +697,11 @@ Write-AutoReport `
     -CoarseMaskPath $CoarseMask `
     -Attempts $Attempts `
     -SelectedAttempt $selectedAttempt `
+    -InputSummary $InputSummary `
     -StartedAt $StartedAt `
     -FinishedAt $FinishedAt
+
+$AcceptanceReportPath = Invoke-AcceptanceReport -RunDir $OutDir
 
 Show-QualityGate -Report $FinalReport -Label "Final"
 
@@ -513,6 +714,9 @@ Write-Host "Auto clean completed: $OutDir"
 Write-Host "  coarse_mask: $CoarseMask"
 Write-Host "  final_report: $FinalReportPath"
 Write-Host "  auto_report: $AutoReportPath"
+if ($AcceptanceReportPath) {
+    Write-Host "  acceptance_report: $AcceptanceReportPath"
+}
 if ($FinalReport -and $FinalReport.output_blend) {
     Write-Host "  output_blend: $($FinalReport.output_blend)"
 }

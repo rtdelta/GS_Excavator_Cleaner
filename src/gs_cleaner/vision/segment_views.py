@@ -8,13 +8,18 @@ import numpy as np
 
 from gs_cleaner.render.view_manifest import load_view_manifest, write_view_manifest
 from gs_cleaner.semantic.mock_projection import save_mask_png
-from gs_cleaner.vision.diagnostics import save_segmentation_overlay, summarize_mask_views
+from gs_cleaner.vision.diagnostics import (
+    save_segmentation_overlay,
+    summarize_mask_views,
+    summarize_semantic_diagnostics,
+)
 from gs_cleaner.vision.segmenter import SegmenterContext, ViewSegmenter
 
 
 @dataclass
 class SegmentViewsResult:
     mask_manifest_path: str
+    semantic_diagnostics_path: str
     mask_paths: list[str]
     mask_png_paths: list[str]
     overlay_paths: list[str]
@@ -142,7 +147,9 @@ def segment_views(
                 "mask": str(mask_path),
                 "mask_png": str(mask_png_path),
                 "overlay": overlay_saved,
+                "image_shape": [int(expected_shape[0]), int(expected_shape[1])],
                 "mask_pixels": int(mask.sum()),
+                "mask_ratio": float(mask.sum()) / float(max(expected_shape[0] * expected_shape[1], 1)),
                 "segment_status": status,
                 "segment_error": error,
                 "segment_score": score,
@@ -168,9 +175,17 @@ def segment_views(
     masked_manifest["views"] = masked_views
     mask_manifest_path = fusion_dir / "semantic_mask_manifest.json"
     write_view_manifest(mask_manifest_path, masked_manifest)
+    semantic_diagnostics = summarize_semantic_diagnostics(
+        backend=backend_name,
+        prompts=prompts,
+        views=masked_views,
+    )
+    semantic_diagnostics_path = fusion_dir / "semantic_diagnostics.json"
+    write_view_manifest(semantic_diagnostics_path, semantic_diagnostics)
 
     return SegmentViewsResult(
         mask_manifest_path=str(mask_manifest_path),
+        semantic_diagnostics_path=str(semantic_diagnostics_path),
         mask_paths=mask_paths,
         mask_png_paths=mask_png_paths,
         overlay_paths=overlay_paths,

@@ -168,6 +168,7 @@ def print_report_summary(report: dict[str, Any]) -> None:
         "metadata": report.get("metadata"),
         "view_manifest": report.get("view_manifest"),
         "mask_manifest": report.get("mask_manifest"),
+        "semantic_diagnostics": report.get("semantic_diagnostics"),
         "visibility_probe": report.get("visibility_probe"),
         "recommended_render_scope": report.get("recommended_render_scope"),
         "confidence": report.get("confidence"),

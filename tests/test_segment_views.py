@@ -85,10 +85,15 @@ def test_segment_views_external_backend(tmp_path: Path):
     assert result.zero_mask_views == 0
     assert len(result.overlay_paths) == 1
     assert Path(result.overlay_paths[0]).exists()
+    assert Path(result.semantic_diagnostics_path).exists()
     data = json.loads(Path(result.mask_manifest_path).read_text(encoding="utf-8"))
     assert data["views"][0]["mask_pixels"] == 2
+    assert data["views"][0]["mask_ratio"] == 0.5
     assert data["mask_summary"]["mask_pixels_max"] == 2
     assert Path(data["views"][0]["mask"]).exists()
+    diag = json.loads(Path(result.semantic_diagnostics_path).read_text(encoding="utf-8"))
+    assert diag["summary"]["total_views"] == 1
+    assert diag["summary"]["diagnosis_counts"]["ok"] == 1
 
 
 def test_segment_views_mock_backend(tmp_path: Path):
@@ -119,3 +124,4 @@ def test_segment_views_mock_backend(tmp_path: Path):
     expected = np.array([[1, 0], [1, 0]], dtype=bool)
     np.testing.assert_array_equal(mask, expected)
     assert Path(result.overlay_paths[0]).exists()
+    assert Path(result.semantic_diagnostics_path).exists()
